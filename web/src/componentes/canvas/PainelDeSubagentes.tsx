@@ -339,9 +339,9 @@ export function PainelDeSubagentes({ aoFechar, aoSalvar }: Props) {
                       aria-pressed={subagente.chave === escolhido}
                       onClick={() => setEscolhido(subagente.chave)}
                     >
-                      <span className="flex items-center gap-1.5">
+                      <span className="item-subagente-topo">
                         <span
-                          className={`mono item-subagente-apagavel truncate ${subagente.nome === "" ? "text-muted italic" : "text-primary"}`}
+                          className={`mono item-subagente-apagavel item-subagente-nome ${subagente.nome === "" ? "text-muted italic" : "text-primary"}`}
                         >
                           {nomeVisivel}
                         </span>
@@ -349,12 +349,12 @@ export function PainelDeSubagentes({ aoFechar, aoSalvar }: Props) {
                           <span className="ponto-de-status ponto-pendente" title={problemas.get(subagente.chave) ?? undefined} />
                         )}
                         {ativo ? (
-                          <span className="chip-de-modelo ml-auto">{modelo?.curto}</span>
+                          <span className="chip-de-modelo item-subagente-selo">{modelo?.curto}</span>
                         ) : (
-                          <span className="chip-de-modelo chip-desativado ml-auto">Desativado</span>
+                          <span className="chip-de-modelo chip-desativado item-subagente-selo">Desativado</span>
                         )}
                       </span>
-                      <span className="item-subagente-apagavel truncate text-[11.5px] text-muted">
+                      <span className="item-subagente-apagavel item-subagente-descricao">
                         {subagente.descricao.trim() === "" ? "Descreva quando usar" : subagente.descricao}
                       </span>
                     </button>
@@ -409,7 +409,7 @@ export function PainelDeSubagentes({ aoFechar, aoSalvar }: Props) {
       )}
 
       {desligando.length > 0 && (
-        <div className="alert alert-warning mx-4 mb-1" role="status">
+        <div className="alert alert-warning aviso-de-desligamento mx-4 mb-1" role="status">
           Ao salvar, o que {emLista(desligando.map((nome) => `o ${nome}`))} {desligando.length > 1 ? "estiverem" : "estiver"} rodando agora será cancelado.
         </div>
       )}

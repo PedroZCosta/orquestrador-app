@@ -4418,7 +4418,8 @@ html.modo-invisivel .barra-de-titulo * {
 }
 .item-subagente .mono { font-size: 12px; font-weight: 500; }
 .item-subagente:hover { background: var(--surface-2); }
-.item-subagente[aria-pressed="true"] { background: var(--surface-3); box-shadow: inset 2px 0 0 var(--active); }
+/* Escolhido: fundo um pouco mais claro e borda inteira sutil, sem faixa só à esquerda. */
+.item-subagente[aria-pressed="true"] { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border-forte); }
 .item-subagente:focus-visible { outline: 2px solid var(--active); outline-offset: -2px; }
 .chip-de-modelo {
   flex: none;
@@ -4431,15 +4432,28 @@ html.modo-invisivel .barra-de-titulo * {
   line-height: 16px;
 }
 .item-subagente[aria-pressed="true"] .chip-de-modelo { background: var(--surface-2); }
-/* O interruptor fica sobre o canto direito do cartão (botão dentro de botão não vale). */
-.item-subagente-linha { position: relative; }
-.item-subagente-linha .item-subagente { padding-right: 42px; }
-.interruptor-do-subagente { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); }
+/* O interruptor tem coluna própria sobre o canto direito do cartão (botão dentro de botão não vale): o
+ * cartão ocupa as duas colunas e reserva a do interruptor no padding, então nome, selo e descrição
+ * terminam em reticências antes dele, em qualquer largura. */
+.item-subagente-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: center;
+}
+.item-subagente-linha .item-subagente { grid-column: 1 / -1; grid-row: 1; padding-right: 46px; }
+.interruptor-do-subagente { grid-column: 2; grid-row: 1; justify-self: center; position: relative; z-index: 1; }
+.item-subagente-topo { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.item-subagente-nome,
+.item-subagente-descricao { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-subagente-descricao { font-size: 11.5px; color: var(--muted); }
+.item-subagente-selo { margin-left: auto; }
 /* Desligado: nome e descrição apagados; o selo e o interruptor continuam legíveis. */
 .item-subagente-desativado .item-subagente-apagavel { opacity: .5; }
 .chip-desativado,
 .item-subagente[aria-pressed="true"] .chip-desativado { background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
 .ponto-pendente { width: 6px; height: 6px; background: var(--warning); }
+/* O aviso de cancelamento ao desligar: caixa com borda inteira sutil, sem a faixa do `.alert` à esquerda. */
+.painel-de-subagentes .aviso-de-desligamento { border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); }
 
 .subagentes-editor {
   display: flex;
