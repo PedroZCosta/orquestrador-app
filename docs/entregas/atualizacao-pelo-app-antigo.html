@@ -1,0 +1,33 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Atualização pelo app com o nome antigo</title><style>
+body{margin:0 auto;max-width:860px;padding:28px;background:#141210;color:#eee;font:15px/1.6 -apple-system,system-ui,sans-serif}
+h1{font-size:22px}h2{font-size:17px;color:#ff7a1a;margin-top:26px}code,pre{background:#221f19;border:1px solid #3a342d;border-radius:6px;padding:1px 6px}pre{padding:10px;white-space:pre-wrap}
+.caixa{background:#1f1c19;border:1px solid #3a342d;border-radius:8px;padding:10px 14px}
+</style></head><body>
+<h1>Atualização pelo botão travada depois da troca de nome</h1>
+<div class="caixa">Na tela Atualização aparecia: "O npm run dist:mac terminou, mas o app gerado não apareceu em …/dist_electron/mac-arm64/Orquestrador de Agentes.app".</div>
+
+<h2>Causa</h2>
+<p>O app instalado (0.2.2, commit fd28686) é anterior à troca de nome. O atualizador que roda é o <b>dele</b>. Ele gera o código novo, mas procura o resultado pelo nome antigo, que vem de <code>config.productName</code> em <code>electron/main.js</code> e é usado em <code>caminhoDoAppGerado</code> de <code>electron/atualizacaoDoMac.js</code>. O build novo gera <code>Go subagents.app</code>, então o arquivo não é achado. O código novo já aceita os dois nomes (<code>nomesAceitosDoApp</code>), mas só funciona depois que ele estiver instalado.</p>
+
+<h2>Correção</h2>
+<p>O script <code>dist:mac</code> do <code>package.json</code> agora deixa também uma cópia <code>Orquestrador de Agentes.app</code> ao lado de <code>Go subagents.app</code>. Ela é feita com <code>cp -Rc</code> (clone do APFS), que é instantâneo e não ocupa espaço extra. A cópia é a mesma build, já assinada.</p>
+<p>O que acontece numa atualização feita por um app antigo:</p>
+<ul>
+<li>O atualizador antigo acha a cópia com o nome antigo.</li>
+<li>Ele a instala em <code>/Applications/Orquestrador de Agentes.app</code>, com o código novo dentro.</li>
+<li>Na próxima atualização, o atualizador novo instala <code>/Applications/Go subagents.app</code> e leva o app com o nome antigo para o backup.</li>
+</ul>
+<p>O atualizador novo e o <code>atualizar-app-mac.command</code> procuram primeiro o nome novo, então não são afetados.</p>
+
+<h2>Verificação</h2>
+<pre>cp -Rc "dist_electron/mac-arm64/Go subagents.app" "/tmp/ponte-teste/Orquestrador de Agentes.app"   → 0,13 s
+codesign --verify --deep  → assinatura ok
+CFBundleName              → Go subagents</pre>
+
+<h2>Ressalvas</h2>
+<ul>
+<li>A correção só passa a valer quando estiver na <code>main</code> do upstream, porque é dali que o atualizador puxa o código. Até lá, o caminho é rodar uma vez o <code>atualizar-app-mac.command</code> da pasta <code>orquestrador-app-atualizacao</code>.</li>
+<li>Ainda falta testar a atualização de ponta a ponta pelo botão do app instalado.</li>
+<li>A ponte pode sair quando ninguém mais usar uma versão anterior à troca de nome.</li>
+</ul>
+</body></html>
