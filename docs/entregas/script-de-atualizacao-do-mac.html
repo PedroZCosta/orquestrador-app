@@ -1,0 +1,34 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Script de atualização do Mac</title><style>
+body{margin:0 auto;max-width:860px;padding:28px;background:#141210;color:#eee;font:15px/1.6 -apple-system,system-ui,sans-serif}
+h1{font-size:22px}h2{font-size:17px;color:#ff7a1a;margin-top:26px}code,pre{background:#221f19;border:1px solid #3a342d;border-radius:6px;padding:1px 6px}pre{padding:10px;white-space:pre-wrap}
+</style></head><body>
+<h1>Botão Atualização parado depois do atualizar-app-mac.command</h1>
+
+<h2>Sintoma</h2>
+<p>Depois de instalar o app pelo <code>atualizar-app-mac.command</code>, o botão de atualização parou de achar as versões novas. O log <code>~/Library/Application Support/Orquestrador de Agentes/logs/atualizacao-do-mac.log</code> mostrava o ciclo parando na conferência da pasta:</p>
+<pre>$ git status --porcelain --untracked-files=no  (em .../orquestrador-app-atualizacao)
+ M package-lock.json
+ M web/package-lock.json</pre>
+
+<h2>Causa</h2>
+<p>O script rodava <code>npm install</code>, que reescreveu os dois <code>package-lock.json</code>. Era só o npm local tirando os campos <code>libc</code> (48 linhas removidas e 4 adicionadas). O atualizador do app exige a pasta limpa antes de avançar para a <code>upstream/main</code>.</p>
+
+<h2>Correção</h2>
+<ul>
+<li>Restaurei os dois arquivos na pasta <code>orquestrador-app-atualizacao</code>. Ela ficou limpa e avança direto (fast-forward) para a <code>upstream/main</code> (145aa56).</li>
+<li>Em <code>atualizar-app-mac.command</code>, o script passou a usar <code>npm ci</code> e <code>npm --prefix web ci</code>, que instalam pelo lock sem reescrevê-lo. É o mesmo que o atualizador do app faz.</li>
+<li>No mesmo script, a espera pelo app fechado passou a procurar o processo pelo caminho do executável (<code>pgrep -f "/Contents/MacOS/&lt;nome&gt;$"</code>). Antes era <code>pgrep -x</code>, que não acha "Orquestrador de Agentes" porque o macOS corta o nome do processo em 16 caracteres.</li>
+</ul>
+
+<h2>Verificação</h2>
+<pre>zsh -n atualizar-app-mac.command                     → ok
+pgrep -af "/Contents/MacOS/Go subagents$"            → 56028 (app aberto achado)
+git status --porcelain (pasta de atualização)        → vazio
+git merge-base --is-ancestor HEAD upstream/main      → avança direto</pre>
+
+<h2>Ressalvas</h2>
+<ul>
+<li>A verificação do <code>pgrep</code> usou <code>-a</code>, porque o terminal do agente é filho do próprio app e o <code>pgrep</code> esconde os processos ancestrais. Rodando pelo Terminal, isso não acontece.</li>
+<li>A atualização pelo botão foi deixada para o Pedro disparar.</li>
+</ul>
+</body></html>

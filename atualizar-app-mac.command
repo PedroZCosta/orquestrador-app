@@ -36,9 +36,12 @@ if ! command -v npm >/dev/null 2>&1; then
   falha
 fi
 
+# npm ci (e não npm install): instala exatamente o que está nos package-lock
+# sem reescrevê-los. Uma pasta com os lock files alterados faz o botão
+# Atualização do app recusar a pasta ("pasta limpa" é exigida).
 echo "Instalando dependências..."
-npm install || falha
-npm --prefix web install || falha
+npm ci || falha
+npm --prefix web ci || falha
 
 echo "Gerando o app..."
 npm run dist:mac || falha
@@ -51,7 +54,9 @@ if [ ! -d "$GERADO" ]; then
   falha
 fi
 
-while pgrep -xq "$NOME" || pgrep -xq "$NOME_ANTIGO"; do
+# Pelo caminho do executável: o pgrep -x compara o nome do processo, que o
+# macOS corta em 16 caracteres ("Orquestrador de "), e não achava o app aberto.
+while pgrep -fq "/Contents/MacOS/$NOME\$" || pgrep -fq "/Contents/MacOS/$NOME_ANTIGO\$"; do
   echo
   read -k 1 "?O app está aberto. Feche o Go subagents e aperte uma tecla para continuar."
   echo
