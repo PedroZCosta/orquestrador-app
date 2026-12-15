@@ -951,3 +951,155 @@ describe("NoTerminal · borda piscando na entrega do relatório", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("NoTerminal · rolagem da conversa", () => {
+  // O jsdom não mede nada: altura da caixa, do conteúdo e o topo são simulados.
+  const medidas = { altura: 200, conteudo: 1000 };
+  const topos = new WeakMap<Element, number>();
+  const observadores: Array<() => void> = [];
+  const ResizeObserverOriginal = globalThis.ResizeObserver;
+
+  class ResizeObserverFalso {
+    private readonly aviso: () => void;
+    constructor(aviso: () => void) {
+      this.aviso = aviso;
+      observadores.push(this.aviso);
+    }
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {
+      observadores.splice(observadores.indexOf(this.aviso), 1);
+    }
+  }
+
+  function eCaixa(elemento: Element): boolean {
+    return elemento.classList.contains("corpo-do-terminal");
+  }
+
+  beforeEach(() => {
+    medidas.altura = 200;
+    medidas.conteudo = 1000;
+    observadores.length = 0;
+    globalThis.ResizeObserver = ResizeObserverFalso as unknown as typeof ResizeObserver;
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return eCaixa(this) ? medidas.altura : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return eCaixa(this) ? medidas.conteudo : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollTop", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return topos.get(this) ?? 0;
+      },
+      set(this: HTMLElement, valor: number) {
+        const maximo = Math.max(0, medidas.conteudo - medidas.altura);
+        topos.set(this, Math.min(Math.max(0, valor), maximo));
+      },
+    });
+  });
+
+  afterEach(() => {
+    globalThis.ResizeObserver = ResizeObserverOriginal;
+    for (const propriedade of ["clientHeight", "scrollHeight", "scrollTop"]) {
+      Reflect.deleteProperty(HTMLElement.prototype, propriedade);
+    }
+  });
+
+  function montar(id: string, conversa: EstadoDaConversa) {
+    const base = canvasDoTerminal(conversa);
+    const canvas: ValorDoCanvas = {
+      ...base,
+      orquestradores: new Map([[id, { ...orquestrador(), id }]]),
+      conversas: new Map([[id, conversa]]),
+      conexoes: new Map([[id, "conectado"]]),
+    };
+    const no = propsDoNo({ id, data: { orquestradorId: id } });
+    const resultado = render(<Terminal canvas={canvas} no={no} />);
+    const caixa = (): HTMLElement => {
+      const elemento = resultado.container.querySelector<HTMLElement>(".corpo-do-terminal");
+      if (elemento === null) {
+        throw new Error("caixa da conversa não encontrada");
+      }
+      return elemento;
+    };
+    const trocarConversa = (nova: EstadoDaConversa) =>
+      resultado.rerender(<Terminal canvas={{ ...canvas, conversas: new Map([[id, nova]]) }} no={no} />);
+    return { ...resultado, caixa, trocarConversa };
+  }
+
+  /** O usuário rola a caixa até `topo`. */
+  function rolar(caixa: HTMLElement, topo: number): void {
+    caixa.scrollTop = topo;
+    fireEvent.scroll(caixa);
+  }
+
+  function redimensionar(): void {
+    act(() => {
+      for (const aviso of [...observadores]) {
+        aviso();
+      }
+    });
+  }
+
+  it("abre no fim da conversa", () => {
+    const { caixa } = montar("rolagem-1", conversaOciosa());
+    expect(caixa().scrollTop).toBe(800);
+  });
+
+  it("quem rolou ao meio continua lá depois de remontar e com mensagem nova", () => {
+    const primeira = montar("rolagem-2", conversaOciosa());
+    rolar(primeira.caixa(), 300);
+    primeira.unmount();
+
+    const segunda = montar("rolagem-2", conversaOciosa());
+    expect(segunda.caixa().scrollTop).toBe(300);
+
+    medidas.conteudo = 1400;
+    segunda.trocarConversa(
+      aplicar(conversaOciosa(), { tipo: "turno_iniciado", turnoId: "t2", texto: "mais um", configuracao }),
+    );
+    expect(segunda.caixa().scrollTop).toBe(300);
+  });
+
+  it("caixa sem altura é ignorada e a posição volta quando a altura volta", () => {
+    const { caixa } = montar("rolagem-3", conversaOciosa());
+    rolar(caixa(), 300);
+
+    // Entrando na tela cheia: a caixa some por um instante e o navegador zera a rolagem.
+    medidas.altura = 0;
+    rolar(caixa(), 0);
+    redimensionar();
+    expect(caixa().scrollTop).toBe(0);
+
+    medidas.altura = 200;
+    redimensionar();
+    expect(caixa().scrollTop).toBe(300);
+  });
+
+  it("quem estava no fim continua no fim quando a caixa muda de tamanho", () => {
+    const { caixa } = montar("rolagem-4", conversaOciosa());
+    expect(caixa().scrollTop).toBe(800);
+
+    medidas.altura = 500;
+    caixa().scrollTop = 0;
+    redimensionar();
+    expect(caixa().scrollTop).toBe(500);
+  });
+
+  it("conversa vazia depois carregada termina no fim, sem posição antiga", () => {
+    const antiga = montar("rolagem-5", conversaOciosa());
+    rolar(antiga.caixa(), 300);
+    antiga.unmount();
+
+    const { caixa, trocarConversa } = montar("rolagem-5", ESTADO_INICIAL);
+    trocarConversa(conversaOciosa());
+    expect(caixa().scrollTop).toBe(800);
+  });
+});

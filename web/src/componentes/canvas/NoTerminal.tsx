@@ -46,6 +46,44 @@ import { TranscricaoDoTerminal } from "./TranscricaoDoTerminal";
 const MARGEM_DE_ACOMPANHAMENTO = 120;
 
 /**
+ * Onde o usuário deixou a conversa de cada orquestrador: o topo da rolagem e
+ * se estava no fim (acompanhando as novidades). Fica fora do componente para
+ * sobreviver à remontagem (ex.: depois de "carregando orquestrador…") e a
+ * mudanças de tamanho em que o navegador leva a rolagem ao topo sozinho.
+ */
+interface PosicaoDaRolagem {
+  topo: number;
+  noFim: boolean;
+}
+const posicoesDaRolagem = new Map<string, PosicaoDaRolagem>();
+
+/** Volta a acompanhar o fim da conversa (envio, conversa nova, plano aprovado). */
+function acompanharOFim(orquestradorId: string): void {
+  posicoesDaRolagem.set(orquestradorId, { topo: 0, noFim: true });
+}
+
+/**
+ * Leva a caixa à posição guardada: ao fim se não há posição ou se o usuário
+ * estava no fim; senão, ao topo guardado. Caixa sem altura (escondida, tela
+ * cheia em transição) não é medida de verdade, então nada muda. Devolve o
+ * topo aplicado, ou `null` se não mexeu.
+ */
+function reaplicarRolagem(elemento: HTMLElement, orquestradorId: string): number | null {
+  if (elemento.clientHeight <= 0) {
+    return null;
+  }
+  const posicao = posicoesDaRolagem.get(orquestradorId);
+  const alvo =
+    posicao === undefined || posicao.noFim
+      ? Math.max(0, elemento.scrollHeight - elemento.clientHeight)
+      : posicao.topo;
+  if (elemento.scrollTop !== alvo) {
+    elemento.scrollTop = alvo;
+  }
+  return elemento.scrollTop;
+}
+
+/**
  * Anúncios de servidor que já abriram a prévia sozinhos, por orquestrador e
  * sequência do evento: guardados na sessão para que recarregar a tela não
  * reabra uma prévia que o usuário fechou.
@@ -452,7 +490,10 @@ const JanelaDoTerminal = memo(function JanelaDoTerminal({ orquestrador }: { orqu
   const rolagem = useRef<HTMLDivElement>(null);
   const campoDoPrompt = useRef<HTMLTextAreaElement>(null);
   const controleDoPrompt = useRef<ControleDoPrompt>(null);
-  const acompanhando = useRef(true);
+  // Topo que nós mesmos aplicamos: o `scroll` que ele gera não é do usuário.
+  const topoProgramado = useRef<number | null>(null);
+  // Abrir com a conversa vazia é abrir do zero: a posição antiga não vale mais.
+  const abriuVazia = useRef(conversa.turnos.length === 0);
 
   const ultimoTurno = conversa.turnos.at(-1);
   const trabalhando = ultimoTurno?.situacao === "em_andamento";
@@ -466,12 +507,42 @@ const JanelaDoTerminal = memo(function JanelaDoTerminal({ orquestrador }: { orqu
   );
   const proximoDaFilaACaminho = useProximoDaFilaACaminho(ultimoTurno, fila.length > 0);
 
+  const reaplicar = useCallback((): void => {
+    const elemento = rolagem.current;
+    if (elemento === null) {
+      return;
+    }
+    const antes = elemento.scrollTop;
+    const topo = reaplicarRolagem(elemento, orquestradorId);
+    if (topo !== null && topo !== antes) {
+      topoProgramado.current = topo;
+    }
+  }, [orquestradorId]);
+
+  // Antes de pintar: mensagem nova cola no fim se o usuário estava lá; quem
+  // está no meio da conversa não é arrastado.
+  useLayoutEffect(() => {
+    if (abriuVazia.current) {
+      abriuVazia.current = false;
+      posicoesDaRolagem.delete(orquestradorId);
+    }
+    reaplicar();
+  }, [conversa.ultimaSequencia, erro, orquestradorId, reaplicar]);
+
+  // Tela cheia, redimensionar e quebra de texto mudam o tamanho sem mensagem
+  // nova; o navegador pode levar a rolagem ao topo, então ela é refeita.
   useEffect(() => {
     const elemento = rolagem.current;
-    if (elemento !== null && acompanhando.current) {
-      elemento.scrollTop = elemento.scrollHeight;
+    if (elemento === null || typeof ResizeObserver === "undefined") {
+      return;
     }
-  }, [conversa.ultimaSequencia, erro]);
+    const observador = new ResizeObserver(() => reaplicar());
+    observador.observe(elemento);
+    for (const filho of Array.from(elemento.children)) {
+      observador.observe(filho);
+    }
+    return () => observador.disconnect();
+  }, [reaplicar]);
 
   // Começo e fim de pedido atualizam a doca e a barra de status na hora.
   const { recarregar } = acoes;
@@ -529,7 +600,7 @@ const JanelaDoTerminal = memo(function JanelaDoTerminal({ orquestrador }: { orqu
           modo,
         );
         setImagens([]);
-        acompanhando.current = true;
+        acompanharOFim(orquestradorId);
         setCancelamentoPedido(false);
         return true;
       } catch (falha) {
@@ -580,7 +651,7 @@ const JanelaDoTerminal = memo(function JanelaDoTerminal({ orquestrador }: { orqu
       setErro(null);
       try {
         await api.enviarDaFila(orquestradorId, pedidoId);
-        acompanhando.current = true;
+        acompanharOFim(orquestradorId);
         setCancelamentoPedido(false);
       } catch (falha) {
         setErro(mensagemDeErro(falha));
@@ -612,7 +683,7 @@ const JanelaDoTerminal = memo(function JanelaDoTerminal({ orquestrador }: { orqu
    */
   const iniciarConversaNova = useCallback(async (): Promise<void> => {
     await api.limparConversa(orquestradorId);
-    acompanhando.current = true;
+    acompanharOFim(orquestradorId);
     setCancelamentoPedido(false);
     void recarregar();
   }, [orquestradorId, recarregar]);
@@ -635,7 +706,7 @@ const JanelaDoTerminal = memo(function JanelaDoTerminal({ orquestrador }: { orqu
       await api.aprovarPlano(orquestradorId);
       // A execução começa na hora: sai do Plan Mode e acompanha o turno novo, como num envio.
       setModo("execucao");
-      acompanhando.current = true;
+      acompanharOFim(orquestradorId);
       setCancelamentoPedido(false);
     } catch (falha) {
       setErro(mensagemDeErro(falha));
@@ -794,10 +865,19 @@ const JanelaDoTerminal = memo(function JanelaDoTerminal({ orquestrador }: { orqu
         ref={rolagem}
         onScroll={() => {
           const elemento = rolagem.current;
-          if (elemento !== null) {
-            acompanhando.current =
-              elemento.scrollHeight - elemento.scrollTop - elemento.clientHeight < MARGEM_DE_ACOMPANHAMENTO;
+          // Sem altura a caixa não está à vista: a rolagem é do navegador, não do usuário.
+          if (elemento === null || elemento.clientHeight <= 0) {
+            return;
           }
+          const programado = topoProgramado.current;
+          topoProgramado.current = null;
+          if (programado !== null && Math.abs(elemento.scrollTop - programado) < 1) {
+            return;
+          }
+          posicoesDaRolagem.set(orquestradorId, {
+            topo: elemento.scrollTop,
+            noFim: elemento.scrollHeight - elemento.scrollTop - elemento.clientHeight < MARGEM_DE_ACOMPANHAMENTO,
+          });
         }}
         className="corpo-do-terminal custom-scrollbar nodrag nowheel"
       >
@@ -818,6 +898,7 @@ const JanelaDoTerminal = memo(function JanelaDoTerminal({ orquestrador }: { orqu
 
       <FaixaDeServidores enderecos={conversa.enderecosLocais} aoAbrir={aoAbrirPrevia} />
       <PromptDoTerminal
+        chaveDoDitado={`orquestrador:${orquestradorId}`}
         desconectado={!servidor.conectado}
         trabalhando={trabalhando}
         cancelando={cancelando}
