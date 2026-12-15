@@ -150,6 +150,8 @@ interface Props {
   /** "/clear": começa uma conversa nova. Devolve se o servidor aceitou; só então o campo é limpo. */
   aoLimparConversa: () => Promise<boolean>;
   aoCancelar: () => void;
+  /** Chave do ditado: com ela, a gravação e o texto sobrevivem a remontagens do prompt. */
+  chaveDoDitado?: string;
 }
 
 /**
@@ -183,6 +185,7 @@ export const PromptDoTerminal = memo(function PromptDoTerminal({
   aoEnviarDaFila,
   aoLimparConversa,
   aoCancelar,
+  chaveDoDitado,
 }: Props) {
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -389,7 +392,7 @@ export const PromptDoTerminal = memo(function PromptDoTerminal({
             evento.target.value = "";
           }}
         />
-        <BotaoDeDitado destino="a mensagem" aoTranscrever={receberDitado} />
+        <BotaoDeDitado destino="a mensagem" aoTranscrever={receberDitado} chave={chaveDoDitado} />
         <button
           type="button"
           className="botao-icone"
