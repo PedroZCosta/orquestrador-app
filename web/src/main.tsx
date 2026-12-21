@@ -22,6 +22,16 @@ if (raiz === null) {
   throw new Error("Elemento #root não encontrado no index.html.");
 }
 
+// Janela oculta ou sem foco: o CSS pausa as animações infinitas (data-janela-inativa).
+const atualizarJanelaInativa = (): void => {
+  const inativa = document.hidden || !document.hasFocus();
+  document.documentElement.toggleAttribute("data-janela-inativa", inativa);
+};
+document.addEventListener("visibilitychange", atualizarJanelaInativa);
+window.addEventListener("focus", atualizarJanelaInativa);
+window.addEventListener("blur", atualizarJanelaInativa);
+atualizarJanelaInativa();
+
 createRoot(raiz).render(
   <StrictMode>
     <CanvasDeOrquestradores />

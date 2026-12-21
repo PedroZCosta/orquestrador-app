@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useEffect, useState } from "react";
+import { memo, type ReactNode } from "react";
 
 import { api } from "../../shared/api/cliente";
 import type { DadosDaConfiguracao, NomeDaPredefinicao, SinalDeVida } from "../../shared/api/tipos";
@@ -29,16 +29,9 @@ const SIMBOLOS: Readonly<Record<TipoDeLinhaDoLog, ReactNode>> = {
   erro: "✗",
 };
 
-const QUADROS_DO_GIRADOR = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-
-/** O "spinner" dos terminais. Só existe enquanto há trabalho em andamento. */
+/** O "spinner" dos terminais (os quadros vêm do CSS). Só existe enquanto há trabalho em andamento. */
 function Girador() {
-  const [quadro, setQuadro] = useState(0);
-  useEffect(() => {
-    const intervalo = setInterval(() => setQuadro((atual) => (atual + 1) % QUADROS_DO_GIRADOR.length), 90);
-    return () => clearInterval(intervalo);
-  }, []);
-  return <span className="text-active">{QUADROS_DO_GIRADOR[quadro]}</span>;
+  return <span className="text-active girador-braille" aria-hidden="true" />;
 }
 
 /** Memorizada: as linhas do log não mudam depois de criadas, só chegam novas. */
